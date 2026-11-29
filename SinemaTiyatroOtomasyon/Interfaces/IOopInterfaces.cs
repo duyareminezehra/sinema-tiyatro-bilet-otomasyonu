@@ -32,3 +32,12 @@ public interface IYapayZekaAsistani
     Task<string> OneriUretAsync(string kullaniciTercihi, IEnumerable<Etkinlik> etkinlikler);
     string EtkinlikOzetVeAnalizOlustur(Etkinlik etkinlik, int satilanBiletSayisi, int toplamKapasite);
 }
+
+/// <summary>
+/// İnternet üzerinden (Web API) canlı vizyon filmi ve katalog bilgisi çeken servis arayüzü.
+/// </summary>
+public interface IVizyonKatalogServisi
+{
+    Task<List<SinemaFilmi>> InternettenFilmAraAsync(string aramaTerimi);
+}
+

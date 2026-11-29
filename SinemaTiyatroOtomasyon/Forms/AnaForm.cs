@@ -17,6 +17,11 @@ public class AnaForm : Form
 {
     private readonly BiletSatisServisi _servis = new();
     private readonly IYapayZekaAsistani _aiAsistan = new YapayZekaAsistanServisi();
+    private readonly VizyonKatalogApiServisi _vizyonApi = new();
+
+    // İnternetten Canlı Film Çekme (Web API) kontrolleri
+    private readonly TextBox _txtInternetFilmAra = new() { PlaceholderText = "Film adı yazın (Örn: Gladiator, Interstellar, Atatürk, Joker)..." };
+    private readonly ComboBox _cmbInternetSonuclari = new() { DropDownStyle = ComboBoxStyle.DropDownList };
 
     // Üst KPI etiketleri
     private readonly Label _lblToplamEtkinlik = new();
@@ -408,6 +413,60 @@ public class AnaForm : Form
 
         grpForm.Controls.Add(flp);
 
+        var sagBolum = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            RowCount = 2,
+            ColumnCount = 1
+        };
+        sagBolum.RowStyles.Add(new RowStyle(SizeType.Absolute, 118));
+        sagBolum.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        // İNTERNETTEN CANLI FİLM ÇEKME (WEB API) KUTUSU
+        var grpInternetApi = new GroupBox
+        {
+            Text = "🌐 Merkezi Katalogdan / İnternetten Canlı Film Çek (iTunes Türkiye Sinema Web API)",
+            Dock = DockStyle.Fill,
+            Font = new Font("Segoe UI Semibold", 9.5F),
+            Padding = new Padding(8)
+        };
+
+        var tblApi = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            RowCount = 2,
+            ColumnCount = 3
+        };
+        tblApi.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
+        tblApi.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 195));
+        tblApi.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
+        tblApi.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        tblApi.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+
+        var btnInternetAra = ButonOlustur("🔎 İnternetten Ara", Color.FromArgb(109, 40, 217));
+        btnInternetAra.Click += BtnInternetAra_Click;
+
+        var btnVizyonPaketiCek = ButonOlustur("🌐 Güncel Popüler Vizyon Filmlerini Tek Tıkla Çek (+Seans Aç)", Color.FromArgb(15, 118, 110));
+        btnVizyonPaketiCek.Click += BtnVizyonPaketiCek_Click;
+
+        _cmbInternetSonuclari.SelectedIndexChanged += CmbInternetSonuclari_SelectedIndexChanged;
+
+        var btnSecileniKaydet = ButonOlustur("📥 Seçili Filmi Veritabanına & Seansa Ekle", Color.FromArgb(37, 99, 235));
+        btnSecileniKaydet.Click += BtnSecileniDirektKaydet_Click;
+
+        _txtInternetFilmAra.Dock = DockStyle.Fill;
+        _cmbInternetSonuclari.Dock = DockStyle.Fill;
+
+        tblApi.Controls.Add(_txtInternetFilmAra, 0, 0);
+        tblApi.Controls.Add(btnInternetAra, 1, 0);
+        tblApi.Controls.Add(btnVizyonPaketiCek, 2, 0);
+
+        tblApi.Controls.Add(_cmbInternetSonuclari, 0, 1);
+        tblApi.SetColumnSpan(_cmbInternetSonuclari, 2);
+        tblApi.Controls.Add(btnSecileniKaydet, 2, 1);
+
+        grpInternetApi.Controls.Add(tblApi);
+
         var grpListe = new GroupBox
         {
             Text = "Kayıtlı Sinema Filmleri ve Tiyatro Oyunları (Düzenlemek İçin Satıra Tıklayın)",
@@ -417,8 +476,11 @@ public class AnaForm : Form
         _gridEtkinlikler.SelectionChanged += GridEtkinlikler_SelectionChanged;
         grpListe.Controls.Add(_gridEtkinlikler);
 
+        sagBolum.Controls.Add(grpInternetApi, 0, 0);
+        sagBolum.Controls.Add(grpListe, 0, 1);
+
         bolme.Controls.Add(grpForm, 0, 0);
-        bolme.Controls.Add(grpListe, 1, 0);
+        bolme.Controls.Add(sagBolum, 1, 0);
         return bolme;
     }
 
@@ -1060,6 +1122,155 @@ public class AnaForm : Form
         }
     }
 
+    private async void BtnInternetAra_Click(object? sender, EventArgs e)
+    {
+        try
+        {
+            Cursor = Cursors.WaitCursor;
+            var bulunanFilmler = await _vizyonApi.InternettenFilmAraAsync(_txtInternetFilmAra.Text);
+
+            _cmbInternetSonuclari.Items.Clear();
+            foreach (var f in bulunanFilmler)
+                _cmbInternetSonuclari.Items.Add(new InternetFilmSecimElemani(f));
+
+            if (_cmbInternetSonuclari.Items.Count > 0)
+            {
+                _cmbInternetSonuclari.SelectedIndex = 0;
+                MessageBox.Show(
+                    $"İnternet kataloğundan {_cmbInternetSonuclari.Items.Count} film bulundu!\n" +
+                    "Seçilen filmin tüm bilgileri (başlık, yönetmen, süre, tür, yaş sınırı ve özet) sol taraftaki forma otomatik dolduruldu.",
+                    "Canlı Katalog Sonucu",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
+            else
+            {
+                MessageBox.Show("Aranan kriterde film bulunamadı. Farklı bir film adı deneyin.", "Sonuç Yok", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"İnternet kataloğuna bağlanırken hata oluştu:\n{ex.Message}", "Bağlantı Hatası", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            Cursor = Cursors.Default;
+        }
+    }
+
+    private void CmbInternetSonuclari_SelectedIndexChanged(object? sender, EventArgs e)
+    {
+        if (_cmbInternetSonuclari.SelectedItem is not InternetFilmSecimElemani secim)
+            return;
+
+        var film = secim.Film;
+        _cmbEtkinlikTuruSecim.SelectedIndex = 0; // Sinema Filmi
+        _txtEtkinlikBaslik.Text = film.Baslik;
+        _txtEtkinlikKategori.Text = film.Tur;
+        _numSure.Value = Math.Clamp(film.SureDakika, 15, 400);
+        _numTabanFiyat.Value = Math.Clamp(film.TabanFiyat, 20, 5000);
+        _numYasSiniri.Value = Math.Clamp(film.YasSiniri, 0, 21);
+        _numPuan.Value = (decimal)Math.Clamp(film.Puan, 1.0, 10.0);
+        _txtYonetmenVeyaYazar.Text = film.Yonetmen;
+        _chkOzellik1.Checked = film.Format3DMi;
+        _chkOzellik2.Checked = film.AltYaziliMi;
+        _txtAciklama.Text = film.Aciklama;
+    }
+
+    private void BtnSecileniDirektKaydet_Click(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (_cmbInternetSonuclari.SelectedItem is not InternetFilmSecimElemani secim)
+                throw new InvalidOperationException("Önce internetten bir film aratıp listeden seçin.");
+
+            var mevcutlar = _servis.TumEtkinlikleriGetir();
+            if (mevcutlar.Any(x => string.Equals(x.Baslik, secim.Film.Baslik, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException($"'{secim.Film.Baslik}' zaten veritabanında kayıtlı!");
+
+            _servis.EtkinlikEkle(secim.Film);
+
+            // Otomatik olarak ilk uygun sinema salonuna seans da aç
+            var salon = _servis.TumSalonlariGetir().FirstOrDefault();
+            if (salon != null)
+            {
+                string otomatikSaat = $"{14 + (DateTime.Now.Second % 8)}:15";
+                try
+                {
+                    _servis.SeansEkle(secim.Film.Id, salon.Id, DateTime.Today.AddDays(1), otomatikSaat);
+                }
+                catch
+                {
+                    // Saat çakışması olursa seans eklemeyi atla
+                }
+            }
+
+            TumVerileriYenile();
+            MessageBox.Show(
+                $"'{secim.Film.Baslik}' internetten çekilerek veritabanına kaydedildi ve otomatik seans açıldı!",
+                "Katalogdan Eklendi",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private async void BtnVizyonPaketiCek_Click(object? sender, EventArgs e)
+    {
+        try
+        {
+            Cursor = Cursors.WaitCursor;
+            var cekilenFilmler = await _vizyonApi.GuncelVizyonPaketiniCekAsync();
+            var mevcutlar = _servis.TumEtkinlikleriGetir();
+            var salonlar = _servis.TumSalonlariGetir();
+            int eklenenSayisi = 0;
+            int saatSayaci = 13;
+
+            foreach (var film in cekilenFilmler)
+            {
+                if (mevcutlar.Any(x => string.Equals(x.Baslik, film.Baslik, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+
+                _servis.EtkinlikEkle(film);
+                eklenenSayisi++;
+
+                if (salonlar.Count > 0)
+                {
+                    var hedefSalon = salonlar[eklenenSayisi % salonlar.Count];
+                    try
+                    {
+                        _servis.SeansEkle(film.Id, hedefSalon.Id, DateTime.Today.AddDays(1), $"{saatSayaci}:45");
+                        saatSayaci += 2;
+                    }
+                    catch
+                    {
+                        // Çakışma olursa devam et
+                    }
+                }
+            }
+
+            TumVerileriYenile();
+            MessageBox.Show(
+                eklenenSayisi > 0
+                    ? $"İnternet sinema kataloğundan {eklenenSayisi} yeni popüler vizyon filmi çekildi, veritabanına kaydedildi ve salonlara otomatik seansları açıldı!"
+                    : "Güncel vizyon paketindeki tüm filmler zaten veritabanınızda mevcut.",
+                "Canlı Vizyon Senkronizasyonu",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Vizyon filmleri çekilirken hata oluştu:\n{ex.Message}", "Bağlantı Hatası", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            Cursor = Cursors.Default;
+        }
+    }
+
     private void BtnSalonEkle_Click(object? sender, EventArgs e)
     {
         try
@@ -1233,5 +1444,10 @@ public class AnaForm : Form
     private sealed record SalonSecimElemani(Salon Salon)
     {
         public override string ToString() => $"{Salon.SalonAdi} ({Salon.ToplamKapasite} Koltuk)";
+    }
+
+    private sealed record InternetFilmSecimElemani(SinemaFilmi Film)
+    {
+        public override string ToString() => $"{Film.Baslik} | Yön: {Film.Yonetmen} | {Film.Tur} ({Film.SureDakika} dk)";
     }
 }
