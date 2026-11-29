@@ -1,0 +1,29 @@
+# Visual Studio & .NET derleme çıktıları
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Veritabanı dosyaları (Yerel SQLite veritabanı)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Gizli anahtarlar, API Key ve Bağlantı Dizeleri (Yönerge Madde 2.4 gereği)
+.env
+appsettings.secret.json
+appsettings.Development.json
+secrets.json
+*apikey*.txt
+*connectionstring*.txt
+
+# Geçici dosyalar
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
