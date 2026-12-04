@@ -68,6 +68,11 @@ public abstract class Etkinlik : BaseEntity, IFiyatHesaplanabilir
 
     public string Aciklama { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Etkinliğin afiş / poster görsel bağlantısı (Web API'den otomatik çekilir veya yerel afiş üretilir).
+    /// </summary>
+    public string AfisUrl { get; set; } = string.Empty;
+
     // Navigation property: Bir etkinliğin birden fazla seansı olabilir
     public List<Seans> Seanslar { get; set; } = new();
 

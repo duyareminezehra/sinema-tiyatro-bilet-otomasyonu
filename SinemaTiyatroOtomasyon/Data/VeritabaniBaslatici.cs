@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using SinemaTiyatroOtomasyon.Models;
 
 namespace SinemaTiyatroOtomasyon.Data;
@@ -12,6 +13,16 @@ public static class VeritabaniBaslatici
     {
         using var db = new OtomasyonDbContext();
         db.Database.EnsureCreated();
+
+        // Eski veritabanı dosyası varsa AfisUrl sütununu güvenli şekilde ekle
+        try
+        {
+            db.Database.ExecuteSqlRaw("ALTER TABLE Etkinlikler ADD COLUMN AfisUrl TEXT NOT NULL DEFAULT '';");
+        }
+        catch
+        {
+            // Sütun zaten mevcutsa yoksay
+        }
 
         if (db.Etkinlikler.Any())
             return;
