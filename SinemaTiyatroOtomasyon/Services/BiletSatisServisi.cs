@@ -1,7 +1,9 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using SinemaTiyatroOtomasyon.Data;
+using SinemaTiyatroOtomasyon.Interfaces;
 using SinemaTiyatroOtomasyon.Models;
+using SinemaTiyatroOtomasyon.Strategies;
 
 namespace SinemaTiyatroOtomasyon.Services;
 
@@ -113,7 +115,7 @@ public class BiletSatisServisi
     }
 
     // --- BİLET SATIŞ VE İPTAL İŞLEMLERİ ---
-    public Bilet BiletSat(int seansId, int musteriId, string koltukNo, BiletTipi biletTipi)
+    public Bilet BiletSat(int seansId, int musteriId, string koltukNo, BiletTipi biletTipi, IIndirimStratejisi? indirimStratejisi = null)
     {
         using var db = new OtomasyonDbContext();
         var seans = db.Seanslar
@@ -135,8 +137,12 @@ public class BiletSatisServisi
         if (koltukDoluMu)
             throw new InvalidOperationException($"{temizKoltuk} numaralı koltuk bu seans için zaten satılmış!");
 
-        // Çok biçimlilik (Polymorphism): Etkinlik SinemaFilmi veya TiyatroOyunu olmasına göre kendi FiyatHesapla metodunu çalıştırır
-        decimal hesaplananTutar = seans.Etkinlik!.FiyatHesapla(biletTipi);
+        // 1. Çok biçimlilik (Polymorphism): Etkinlik SinemaFilmi veya TiyatroOyunu olmasına göre kendi FiyatHesapla metodunu çalıştırır
+        decimal bazTutar = seans.Etkinlik!.FiyatHesapla(biletTipi);
+
+        // 2. Strategy Tasarım Deseni: Seçilen kampanya/indirim stratejisi üzerinden son fiyatı hesapla
+        var indirimYoneticisi = new IndirimYoneticisi(indirimStratejisi);
+        var indirimSonucu = indirimYoneticisi.Hesapla(bazTutar, seans, musteri, biletTipi);
 
         var yeniBilet = new Bilet
         {
@@ -144,7 +150,9 @@ public class BiletSatisServisi
             MusteriId = musteriId,
             KoltukNo = temizKoltuk,
             BiletTipi = biletTipi,
-            OdenenTutar = hesaplananTutar,
+            OdenenTutar = indirimSonucu.SonTutar,
+            UygulananKampanya = indirimSonucu.UygulananKampanya,
+            IndirimTutari = indirimSonucu.IndirimTutari,
             SatisTarihi = DateTime.Now
         };
 
@@ -188,7 +196,7 @@ public class BiletSatisServisi
     {
         var biletler = TumBiletleriDetayliGetir();
         var sb = new StringBuilder();
-        sb.AppendLine("BiletKodu;Etkinlik;Kategori;Salon;Tarih;Saat;Koltuk;Musteri;BiletTipi;Tutar;Durum");
+        sb.AppendLine("BiletKodu;Etkinlik;Kategori;Salon;Tarih;Saat;Koltuk;Musteri;BiletTipi;Kampanya;Indirim;Tutar;Durum");
 
         foreach (var b in biletler)
         {
@@ -200,7 +208,7 @@ public class BiletSatisServisi
             string musteriAdi = b.Musteri?.AdSoyad ?? "-";
             string durum = b.IptalEdildiMi ? "IPTAL" : "AKTIF";
 
-            sb.AppendLine($"{b.BiletKodu};{etkinlikAdi};{kategori};{salonAdi};{tarih};{saat};{b.KoltukNo};{musteriAdi};{b.BiletTipi};{b.OdenenTutar:F2};{durum}");
+            sb.AppendLine($"{b.BiletKodu};{etkinlikAdi};{kategori};{salonAdi};{tarih};{saat};{b.KoltukNo};{musteriAdi};{b.BiletTipi};{b.UygulananKampanya};{b.IndirimTutari:F2};{b.OdenenTutar:F2};{durum}");
         }
 
         return sb.ToString();

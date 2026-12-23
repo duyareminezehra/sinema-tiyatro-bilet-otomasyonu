@@ -41,3 +41,16 @@ public interface IVizyonKatalogServisi
     Task<List<SinemaFilmi>> InternettenFilmAraAsync(string aramaTerimi);
 }
 
+/// <summary>
+/// Strategy Tasarım Deseni (Design Pattern) için bilet indirim ve kampanya stratejisi arayüzü.
+/// Açık/Kapalı İlkesi (Open-Closed Principle): Yeni bir kampanya eklemek için mevcut kodu değiştirmeden
+/// bu arayüzü uygulayan yeni bir sınıf oluşturmak yeterlidir.
+/// </summary>
+public interface IIndirimStratejisi
+{
+    string KampanyaAdi { get; }
+    string Aciklama { get; }
+    bool UygulanabilirMi(Seans seans, Musteri? musteri, BiletTipi biletTipi);
+    decimal IndirimliFiyatHesapla(decimal bazFiyat, Seans seans, Musteri? musteri, BiletTipi biletTipi);
+}
+

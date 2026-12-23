@@ -178,10 +178,12 @@ public class Bilet : BaseEntity
 
     public DateTime SatisTarihi { get; set; } = DateTime.Now;
     public bool IptalEdildiMi { get; set; } = false;
+    public string UygulananKampanya { get; set; } = "Standart Tarife";
+    public decimal IndirimTutari { get; set; } = 0m;
 
     public override string OzetBilgiGetir()
     {
         string durum = IptalEdildiMi ? " [İPTAL]" : "";
-        return $"{BiletKodu}{durum} | Koltuk: {KoltukNo} | {BiletTipi} | {OdenenTutar:C2}";
+        return $"{BiletKodu}{durum} | Koltuk: {KoltukNo} | {BiletTipi} | {OdenenTutar:C2} ({UygulananKampanya})";
     }
 }

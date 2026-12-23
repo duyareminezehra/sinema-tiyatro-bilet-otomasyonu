@@ -14,14 +14,24 @@ public static class VeritabaniBaslatici
         using var db = new OtomasyonDbContext();
         db.Database.EnsureCreated();
 
-        // Eski veritabanı dosyası varsa AfisUrl sütununu güvenli şekilde ekle
-        try
+        // Eski veritabanı dosyası varsa yeni sütunları güvenli şekilde ekle
+        string[] migrationSqlListesi =
         {
-            db.Database.ExecuteSqlRaw("ALTER TABLE Etkinlikler ADD COLUMN AfisUrl TEXT NOT NULL DEFAULT '';");
-        }
-        catch
+            "ALTER TABLE Etkinlikler ADD COLUMN AfisUrl TEXT NOT NULL DEFAULT '';",
+            "ALTER TABLE Biletler ADD COLUMN UygulananKampanya TEXT NOT NULL DEFAULT 'Standart Tarife';",
+            "ALTER TABLE Biletler ADD COLUMN IndirimTutari TEXT NOT NULL DEFAULT '0';"
+        };
+
+        foreach (string sql in migrationSqlListesi)
         {
-            // Sütun zaten mevcutsa yoksay
+            try
+            {
+                db.Database.ExecuteSqlRaw(sql);
+            }
+            catch
+            {
+                // Sütun zaten mevcutsa yoksay
+            }
         }
 
         if (db.Etkinlikler.Any())
