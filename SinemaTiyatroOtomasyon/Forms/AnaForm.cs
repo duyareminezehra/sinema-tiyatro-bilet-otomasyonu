@@ -503,8 +503,8 @@ public class AnaForm : FluentDesignForm
         var bar = new PanelControl { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 10), Padding = new Padding(10, 6, 10, 6) };
         var flp = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
 
-        var btnQr = OlusturDxButon("🖨️  QR Bilet Yazdır / PDF (XtraReport)", RenkAltin, Color.FromArgb(15, 23, 42));
-        btnQr.Size = new Size(255, 38);
+        var btnQr = OlusturDxButon("🖨️  VIP Bilet Önizle / Yazdır", RenkAltin, Color.FromArgb(15, 23, 42));
+        btnQr.Size = new Size(235, 38);
         btnQr.Click += BtnQrBiletYazdir_Click;
 
         var btnExcel = OlusturDxButon("📊  Excel'e Aktar (.xlsx)", RenkZumrut);
@@ -1324,7 +1324,7 @@ public class AnaForm : FluentDesignForm
             TumVerileriYenile();
 
             var cevap = XtraMessageBox.Show(
-                $"🎟️ Bilet başarıyla kesildi!\n\nKod: {bilet.BiletKodu}  |  Koltuk: {bilet.KoltukNo}\nKampanya: {bilet.UygulananKampanya}\nÖdenen Tutar: {bilet.OdenenTutar:C2}\n\nQR Kodlu DevExpress Bilet Çıktısını (XtraReport) açmak ister misiniz?",
+                $"🎟️ Bilet başarıyla kesildi!\n\nKod: {bilet.BiletKodu}  |  Koltuk: {bilet.KoltukNo}\nKampanya: {bilet.UygulananKampanya}\nÖdenen Tutar: {bilet.OdenenTutar:C2}\n\nVIP Bilet Çıktısını (Yazdır / PDF / PNG) şimdi açmak ister misiniz?",
                 "Satış Tamamlandı", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
 
             if (cevap == DialogResult.Yes)
@@ -1332,8 +1332,8 @@ public class AnaForm : FluentDesignForm
                 var detay = _servis.TumBiletleriDetayliGetir().FirstOrDefault(b => b.Id == bilet.Id);
                 if (detay != null)
                 {
-                    using var rapor = new BiletXtraReport(detay);
-                    new ReportPrintTool(rapor).ShowPreviewDialog();
+                    using var onizleme = new BiletOnizlemeForm(detay);
+                    onizleme.ShowDialog(this);
                 }
             }
         }
@@ -1351,8 +1351,8 @@ public class AnaForm : FluentDesignForm
             if (idObj == null) throw new InvalidOperationException("Lütfen tablodan bir bilet seçin.");
             var bilet = _servis.TumBiletleriDetayliGetir().FirstOrDefault(b => b.Id == Convert.ToInt32(idObj))
                 ?? throw new KeyNotFoundException("Bilet bulunamadı.");
-            using var rapor = new BiletXtraReport(bilet);
-            new ReportPrintTool(rapor).ShowPreviewDialog();
+            using var onizleme = new BiletOnizlemeForm(bilet);
+            onizleme.ShowDialog(this);
         }
         catch (Exception ex) { XtraMessageBox.Show(ex.Message, "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
