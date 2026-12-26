@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -12,6 +12,10 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.11" />
+    <PackageReference Include="DevExpress.Win" Version="26.2.3" />
+    <PackageReference Include="DevExpress.Win.BonusSkins" Version="26.2.3" />
+    <PackageReference Include="DevExpress.Win.Charts" Version="26.2.3" />
+    <PackageReference Include="DevExpress.Win.Reporting" Version="26.2.3" />
   </ItemGroup>
 
 </Project>
