@@ -56,6 +56,7 @@ public class AnaForm : FluentDesignForm
     private readonly LabelControl _lblKpiSeans = new();
     private readonly LabelControl _lblKpiBilet = new();
     private readonly LabelControl _lblKpiCiro = new();
+    private readonly LabelControl _lblDashboardDurum = new() { Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None };
     private readonly ChartControl _chartCiro = new() { Dock = DockStyle.Fill };
     private readonly ChartControl _chartTip = new() { Dock = DockStyle.Fill };
     private readonly FlowLayoutPanel _flpDoluluk = new() { Dock = DockStyle.Fill, AutoScroll = true, WrapContents = false, Padding = new Padding(4) };
@@ -65,6 +66,9 @@ public class AnaForm : FluentDesignForm
     private readonly LabelControl _lblSeansOzet = new() { Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None };
     private readonly TableLayoutPanel _pnlKoltukHaritasi = new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12) };
     private readonly Panel _pnlGorselBiletFisi = new() { Dock = DockStyle.Fill };
+    private readonly ToggleSwitch _tsHizliMusteri = new() { IsOn = true };
+    private readonly TextEdit _txtHizliMusteriAd = new();
+    private readonly TextEdit _txtHizliMusteriTel = new();
     private readonly ComboBoxEdit _cmbSatisMusteri = OlusturDxCombo();
     private readonly ComboBoxEdit _cmbBiletTipi = OlusturDxCombo();
     private readonly ComboBoxEdit _cmbKampanya = OlusturDxCombo();
@@ -141,6 +145,9 @@ public class AnaForm : FluentDesignForm
 
         FluentKabuguKur();
         TumVerileriYenile();
+
+        // Uygulama açıldığında arka planda gerçek zamanlı Türkiye Top Filmler listesini otomatik senkronize et
+        Shown += async (_, _) => await CanliVizyonSenkronizeEtAsync(sessiz: true);
     }
 
     // =========================================================================
@@ -187,8 +194,45 @@ public class AnaForm : FluentDesignForm
         };
         pnlTema.Controls.Add(_cmbTemaSecim);
 
+        // Sağ Üst Pencere Kontrol Butonları (Arka Plana Al / Tam Ekran / Çıkış)
+        var pnlPencere = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Right,
+            Width = 148,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
+            Padding = new Padding(0, 2, 0, 2)
+        };
+
+        var btnKapat = new SimpleButton { Text = "✕", Size = new Size(42, 32), ToolTip = "Uygulamadan Çık", Cursor = Cursors.Hand, Margin = new Padding(4, 0, 0, 0) };
+        btnKapat.Appearance.BackColor = RenkKadife;
+        btnKapat.Appearance.ForeColor = Color.White;
+        btnKapat.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+        btnKapat.Appearance.Options.UseBackColor = true;
+        btnKapat.Appearance.Options.UseForeColor = true;
+        btnKapat.Click += (_, _) =>
+        {
+            if (XtraMessageBox.Show("Uygulamadan çıkmak istediğinize emin misiniz?", "Çıkış Onayı", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                Application.Exit();
+        };
+
+        var btnTamEkran = new SimpleButton { Text = "□", Size = new Size(42, 32), ToolTip = "Tam Ekran / Normal Boyut", Cursor = Cursors.Hand, Margin = new Padding(4, 0, 0, 0) };
+        btnTamEkran.Appearance.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
+        btnTamEkran.Click += (_, _) =>
+        {
+            WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
+            btnTamEkran.Text = WindowState == FormWindowState.Maximized ? "❐" : "□";
+        };
+
+        var btnKucult = new SimpleButton { Text = "—", Size = new Size(42, 32), ToolTip = "Arka Plana Al (Simge Durumuna Küçült)", Cursor = Cursors.Hand, Margin = new Padding(4, 0, 0, 0) };
+        btnKucult.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+        btnKucult.Click += (_, _) => WindowState = FormWindowState.Minimized;
+
+        pnlPencere.Controls.AddRange(new Control[] { btnKapat, btnTamEkran, btnKucult });
+
         _fluentHeader.Controls.Add(_lblSayfaBaslik);
         _fluentHeader.Controls.Add(pnlTema);
+        _fluentHeader.Controls.Add(pnlPencere);
 
         // 2. Sol Fluent AccordionControl (Hamburger Destekli Modern Yan Menü)
         _accordionMenu.Dock = DockStyle.Left;
@@ -270,47 +314,67 @@ public class AnaForm : FluentDesignForm
         var ana = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            RowCount = 3,
+            RowCount = 4,
             ColumnCount = 1
         };
-        ana.RowStyles.Add(new RowStyle(SizeType.Absolute, 108));
+        ana.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        ana.RowStyles.Add(new RowStyle(SizeType.Absolute, 104));
         ana.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        ana.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
+        ana.RowStyles.Add(new RowStyle(SizeType.Absolute, 134));
+
+        // 0. Canlı Senkronizasyon Bilgi Şeridi + Hızlı Güncelle
+        var ustDurum = new PanelControl { Dock = DockStyle.Fill, Margin = new Padding(6, 0, 6, 8), Padding = new Padding(12, 4, 8, 4) };
+        var durumBar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+        durumBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        durumBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 195));
+
+        _lblDashboardDurum.Text = "⏳ Güncel Türkiye sinema vizyonu ve 2026-2027 tiyatro repertuvarı senkronize ediliyor...";
+        _lblDashboardDurum.Appearance.ForeColor = Color.FromArgb(52, 211, 153);
+        _lblDashboardDurum.Appearance.Font = new Font("Segoe UI Semibold", 9F);
+        _lblDashboardDurum.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+
+        var btnDashYenile = OlusturDxButon("🔄 Canlı Vizyonu Yenile", RenkZumrut);
+        btnDashYenile.Click += async (_, _) => await CanliVizyonSenkronizeEtAsync(sessiz: false);
+
+        durumBar.Controls.Add(_lblDashboardDurum, 0, 0);
+        durumBar.Controls.Add(btnDashYenile, 1, 0);
+        ustDurum.Controls.Add(durumBar);
+        ana.Controls.Add(ustDurum, 0, 0);
 
         // 1. Üst 4 Ferah KPI Kartı
-        var kpiRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Margin = new Padding(0, 0, 0, 12) };
+        var kpiRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Margin = new Padding(0, 0, 0, 10) };
         for (int i = 0; i < 4; i++) kpiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
 
-        kpiRow.Controls.Add(KpiKartiOlustur("🎬 VİZYON & SAHNE", _lblKpiEtkinlik, RenkAltin), 0, 0);
+        kpiRow.Controls.Add(KpiKartiOlustur("🎬 VİZYON & 🎭 SAHNE", _lblKpiEtkinlik, RenkAltin), 0, 0);
         kpiRow.Controls.Add(KpiKartiOlustur("📅 AKTİF SEANS", _lblKpiSeans, Color.FromArgb(56, 189, 248)), 1, 0);
         kpiRow.Controls.Add(KpiKartiOlustur("🎟️ SATILAN BİLET", _lblKpiBilet, RenkZumrut), 2, 0);
         kpiRow.Controls.Add(KpiKartiOlustur("💎 TOPLAM CİRO", _lblKpiCiro, RenkKadife), 3, 0);
-        ana.Controls.Add(kpiRow, 0, 0);
+        ana.Controls.Add(kpiRow, 0, 1);
 
         // 2. Orta 2 DevExpress ChartControl (Geniş ve Nefes Alan)
-        var grafikler = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0, 0, 0, 12) };
+        var grafikler = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0, 0, 0, 10) };
         grafikler.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
         grafikler.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
 
-        var kartCiro = KartOlustur("Eser Bazlı Gişe Hasılatı");
+        var kartCiro = KartOlustur("Gişe Performansı & Güncel Vizyon Fiyatları");
         kartCiro.Margin = new Padding(0, 0, 8, 0);
         kartCiro.Controls.Add(_chartCiro);
         _chartCiro.BringToFront();
 
-        var kartTip = KartOlustur("Bilet Türü Dağılımı (Tam / Öğrenci / VIP)");
+        var kartTip = KartOlustur("Satış & Katalog Dağılımı (Sinema / Tiyatro)");
         kartTip.Margin = new Padding(8, 0, 0, 0);
         kartTip.Controls.Add(_chartTip);
         _chartTip.BringToFront();
 
         grafikler.Controls.Add(kartCiro, 0, 0);
         grafikler.Controls.Add(kartTip, 1, 0);
-        ana.Controls.Add(grafikler, 0, 1);
+        ana.Controls.Add(grafikler, 0, 2);
 
-        // 3. Alt Yatay Salon Doluluk Şeridi (ProgressBarControl)
-        var kartDoluluk = KartOlustur("Canlı Seans Salon Doluluk Oranları");
+        // 3. Alt Yatay Salon Doluluk Şeridi (ProgressBarControl — Tıklayınca Bilet Satışına Gider)
+        var kartDoluluk = KartOlustur("Canlı Seans Salon Doluluk Oranları (Hızlı Bilet Satışı İçin Karta Tıklayın)");
         kartDoluluk.Controls.Add(_flpDoluluk);
         _flpDoluluk.BringToFront();
-        ana.Controls.Add(kartDoluluk, 0, 2);
+        ana.Controls.Add(kartDoluluk, 0, 3);
 
         return ana;
     }
@@ -406,18 +470,59 @@ public class AnaForm : FluentDesignForm
         fisKart.Controls.Add(_pnlGorselBiletFisi);
         sag.Controls.Add(fisKart, 0, 0);
 
-        var odemeKart = KartOlustur("Bilet & Kampanya Seçimi");
+        var odemeKart = KartOlustur("Bilet, İzleyici & Kampanya");
         odemeKart.Margin = new Padding(6, 4, 0, 0);
 
-        var odemeGrid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 6, Padding = new Padding(4, 10, 4, 4) };
-        odemeGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
+        var odemeGrid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 7, Padding = new Padding(4, 6, 4, 4) };
+        odemeGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 105));
         odemeGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        odemeGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        odemeGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        odemeGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        odemeGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        odemeGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        odemeGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        odemeGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        odemeGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        odemeGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         odemeGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        odemeGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+        odemeGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+
+        _tsHizliMusteri.Dock = DockStyle.Fill;
+        _tsHizliMusteri.Properties.OnText = "🆕 Hızlı / Yeni İzleyici";
+        _tsHizliMusteri.Properties.OffText = "👤 Kayıtlı Üye Seç";
+        _tsHizliMusteri.Properties.AutoWidth = true;
+
+        _txtHizliMusteriAd.Properties.NullValuePrompt = "İzleyici Adı Soyadı";
+        _txtHizliMusteriAd.Properties.NullValuePromptShowForEmptyValue = true;
+        _txtHizliMusteriTel.Properties.NullValuePrompt = "Telefon (Opsiyonel)";
+        _txtHizliMusteriTel.Properties.NullValuePromptShowForEmptyValue = true;
+
+        var pnlHizliGirdi = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0) };
+        pnlHizliGirdi.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60));
+        pnlHizliGirdi.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));
+        _txtHizliMusteriAd.Dock = DockStyle.Fill;
+        _txtHizliMusteriAd.Margin = new Padding(0, 0, 6, 0);
+        _txtHizliMusteriTel.Dock = DockStyle.Fill;
+        pnlHizliGirdi.Controls.Add(_txtHizliMusteriAd, 0, 0);
+        pnlHizliGirdi.Controls.Add(_txtHizliMusteriTel, 1, 0);
+
+        var pnlIzleyiciKapsayici = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 4) };
+        _cmbSatisMusteri.Dock = DockStyle.Fill;
+        _cmbSatisMusteri.Visible = false;
+        pnlIzleyiciKapsayici.Controls.Add(pnlHizliGirdi);
+        pnlIzleyiciKapsayici.Controls.Add(_cmbSatisMusteri);
+
+        _tsHizliMusteri.Toggled += (_, _) =>
+        {
+            bool hizliMi = _tsHizliMusteri.IsOn;
+            pnlHizliGirdi.Visible = hizliMi;
+            _cmbSatisMusteri.Visible = !hizliMi;
+            KampanyaDurumunuGuncelle();
+            _pnlGorselBiletFisi.Invalidate();
+        };
+
+        _txtHizliMusteriAd.EditValueChanged += (_, _) =>
+        {
+            KampanyaDurumunuGuncelle();
+            _pnlGorselBiletFisi.Invalidate();
+        };
 
         _cmbBiletTipi.Properties.Items.AddRange(new object[] { BiletTipi.Tam, BiletTipi.Ogrenci, BiletTipi.VIP });
         _cmbBiletTipi.SelectedIndex = 0;
@@ -448,38 +553,39 @@ public class AnaForm : FluentDesignForm
         };
         _cmbSatisMusteri.SelectedIndexChanged += (_, _) =>
         {
-            if (_cmbSatisMusteri.SelectedItem is MusteriSecimElemani m)
+            if (!_tsHizliMusteri.IsOn && _cmbSatisMusteri.SelectedItem is MusteriSecimElemani m)
                 _cmbBiletTipi.SelectedItem = m.Musteri.OgrenciMi ? BiletTipi.Ogrenci : BiletTipi.Tam;
             KampanyaDurumunuGuncelle();
             _pnlGorselBiletFisi.Invalidate();
         };
 
-        SatirEkle(odemeGrid, 0, "İzleyici:", _cmbSatisMusteri);
-        SatirEkle(odemeGrid, 1, "Bilet Türü:", _cmbBiletTipi);
-        SatirEkle(odemeGrid, 2, "Kampanya:", _cmbKampanya);
+        SatirEkle(odemeGrid, 0, "Satış Modu:", _tsHizliMusteri);
+        SatirEkle(odemeGrid, 1, "İzleyici:", pnlIzleyiciKapsayici);
+        SatirEkle(odemeGrid, 2, "Bilet Türü:", _cmbBiletTipi);
+        SatirEkle(odemeGrid, 3, "Kampanya:", _cmbKampanya);
 
         _lblKampanyaDurum.Appearance.Font = new Font("Segoe UI", 8.8F, FontStyle.Italic);
         _lblKampanyaDurum.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
-        odemeGrid.Controls.Add(_lblKampanyaDurum, 0, 3);
+        odemeGrid.Controls.Add(_lblKampanyaDurum, 0, 4);
         odemeGrid.SetColumnSpan(_lblKampanyaDurum, 2);
 
         // Hızlı ipucu etiketi
         var lblIpucu = new LabelControl
         {
-            Text = "💡 Sol sahneden boş bir koltuğa tıklayın.\nA sırası VIP koltukları otomatik VIP tarifesine geçer.",
+            Text = "💡 Hızlı modda yeni izleyici otomatik kaydedilir ve bileti tek tıkla kesilir.",
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.None
         };
         lblIpucu.Appearance.ForeColor = RenkMetinGri;
         lblIpucu.Appearance.Font = new Font("Segoe UI", 8.5F);
         lblIpucu.Appearance.TextOptions.VAlignment = VertAlignment.Bottom;
-        odemeGrid.Controls.Add(lblIpucu, 0, 4);
+        odemeGrid.Controls.Add(lblIpucu, 0, 5);
         odemeGrid.SetColumnSpan(lblIpucu, 2);
 
         var btnKes = OlusturDxButon("🎟️  BİLETİ ONAYLA VE KES", RenkAltin, Color.FromArgb(15, 23, 42));
         btnKes.Appearance.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
         btnKes.Click += BtnBiletKes_Click;
-        odemeGrid.Controls.Add(btnKes, 0, 5);
+        odemeGrid.Controls.Add(btnKes, 0, 6);
         odemeGrid.SetColumnSpan(btnKes, 2);
 
         odemeKart.Controls.Add(odemeGrid);
@@ -543,20 +649,20 @@ public class AnaForm : FluentDesignForm
         // Üst Temiz Aksiyon ve Filtre Çubuğu
         var ustKart = new PanelControl { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 10), Padding = new Padding(10, 6, 10, 6) };
         var ust = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-        ust.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
-        ust.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
+        ust.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
+        ust.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 68));
 
         var solFiltre = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
         var btnTumu = OlusturDxButon("✨ Tümü", Color.FromArgb(51, 65, 85));
-        btnTumu.Size = new Size(92, 36);
+        btnTumu.Size = new Size(88, 36);
         btnTumu.Click += (_, _) => { _vitrinFiltre = "Tumu"; _ = AfisGalerisiniCizAsync(_servis.TumEtkinlikleriGetir()); };
 
         var btnSinema = OlusturDxButon("🎬 Sinema", Color.FromArgb(30, 58, 138));
-        btnSinema.Size = new Size(105, 36);
+        btnSinema.Size = new Size(98, 36);
         btnSinema.Click += (_, _) => { _vitrinFiltre = "Sinema"; _ = AfisGalerisiniCizAsync(_servis.TumEtkinlikleriGetir()); };
 
         var btnTiyatro = OlusturDxButon("🎭 Tiyatro", Color.FromArgb(136, 19, 55));
-        btnTiyatro.Size = new Size(105, 36);
+        btnTiyatro.Size = new Size(98, 36);
         btnTiyatro.Click += (_, _) => { _vitrinFiltre = "Tiyatro"; _ = AfisGalerisiniCizAsync(_servis.TumEtkinlikleriGetir()); };
 
         solFiltre.Controls.AddRange(new Control[] { btnTumu, btnSinema, btnTiyatro });
@@ -564,22 +670,26 @@ public class AnaForm : FluentDesignForm
         var sagAksiyon = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
 
         var btnSil = OlusturDxButon("🗑️ Sil", RenkKadife);
-        btnSil.Size = new Size(88, 36);
+        btnSil.Size = new Size(80, 36);
         btnSil.Click += BtnVitrinSil_Click;
 
         var btnDuzenle = OlusturDxButon("✏️ Düzenle", RenkMavi);
-        btnDuzenle.Size = new Size(108, 36);
+        btnDuzenle.Size = new Size(102, 36);
         btnDuzenle.Click += BtnVitrinDuzenle_Click;
 
-        var btnInternet = OlusturDxButon("🌐 İnternetten Çek", RenkMor);
-        btnInternet.Size = new Size(155, 36);
+        var btnInternet = OlusturDxButon("🔎 Film Ara", RenkMor);
+        btnInternet.Size = new Size(112, 36);
         btnInternet.Click += BtnInternetPenceresiAc_Click;
 
+        var btnCanliYenile = OlusturDxButon("🔄 Güncel Vizyonu Çek", RenkZumrut);
+        btnCanliYenile.Size = new Size(178, 36);
+        btnCanliYenile.Click += async (_, _) => await CanliVizyonSenkronizeEtAsync(sessiz: false);
+
         var btnYeni = OlusturDxButon("➕ Yeni Eser", RenkAltin, Color.FromArgb(15, 23, 42));
-        btnYeni.Size = new Size(125, 36);
+        btnYeni.Size = new Size(115, 36);
         btnYeni.Click += BtnYeniEserAc_Click;
 
-        sagAksiyon.Controls.AddRange(new Control[] { btnSil, btnDuzenle, btnInternet, btnYeni });
+        sagAksiyon.Controls.AddRange(new Control[] { btnSil, btnDuzenle, btnInternet, btnCanliYenile, btnYeni });
 
         ust.Controls.Add(solFiltre, 0, 0);
         ust.Controls.Add(sagAksiyon, 1, 0);
@@ -833,7 +943,7 @@ public class AnaForm : FluentDesignForm
         if (w < 160 || h < 100) return;
 
         var seans = (_cmbSatisSeans.SelectedItem as SeansSecimElemani)?.Seans;
-        var musteri = (_cmbSatisMusteri.SelectedItem as MusteriSecimElemani)?.Musteri;
+        var musteri = AktifOnizlemeMusterisiGetir();
         var biletTipi = (BiletTipi)(_cmbBiletTipi.SelectedItem ?? BiletTipi.Tam);
         var indirimSonucu = AktifIndirimSonucunuHesapla(seans, musteri, biletTipi);
         decimal tutar = indirimSonucu?.SonTutar ?? 0m;
@@ -879,7 +989,10 @@ public class AnaForm : FluentDesignForm
         g.DrawString(seans?.Etkinlik?.Baslik ?? "Seans Seçin", eserFont, beyaz, new RectangleF(bilgiX, 42, metinGenislik, 26));
         g.DrawString($"{seans?.Salon?.SalonAdi ?? "-"}", degerFont, gri, new RectangleF(bilgiX, 70, metinGenislik, 20));
         g.DrawString(seans != null ? $"📅 {seans.SeansTarihi:dd.MM.yyyy}  •  {seans.SeansSaati}" : "-", degerFont, altin, new RectangleF(bilgiX, 92, metinGenislik, 20));
-        g.DrawString($"👤 {musteri?.AdSoyad ?? "-"}  ({biletTipi})", etiketFont, beyaz, new RectangleF(bilgiX, 118, metinGenislik, 18));
+        string izleyiciGosterim = _tsHizliMusteri.IsOn
+            ? (string.IsNullOrWhiteSpace(_txtHizliMusteriAd.Text) ? "Yeni İzleyici" : _txtHizliMusteriAd.Text.Trim())
+            : (musteri?.AdSoyad ?? "-");
+        g.DrawString($"👤 {izleyiciGosterim}  ({biletTipi})", etiketFont, beyaz, new RectangleF(bilgiX, 118, metinGenislik, 18));
 
         if (indirimSonucu != null)
         {
@@ -1032,39 +1145,79 @@ public class AnaForm : FluentDesignForm
         var seanslar = _servis.TumSeanslariDetayliGetir();
         var aktifBiletler = _servis.TumBiletleriDetayliGetir().Where(b => !b.IptalEdildiMi).ToList();
 
-        _lblKpiEtkinlik.Text = $"{etkinlikler.Count} Eser";
+        int filmSayisi = etkinlikler.OfType<SinemaFilmi>().Count();
+        int tiyatroSayisi = etkinlikler.OfType<TiyatroOyunu>().Count();
+
+        _lblKpiEtkinlik.Text = $"{filmSayisi} Film • {tiyatroSayisi} Oyun";
         _lblKpiSeans.Text = $"{seanslar.Count} Seans";
         _lblKpiBilet.Text = $"{aktifBiletler.Count} Bilet";
         _lblKpiCiro.Text = $"{aktifBiletler.Sum(b => b.OdenenTutar):C2}";
 
-        // 1. Eser Bazlı Ciro Bar Chart
-        _chartCiro.Series.Clear();
-        _chartCiro.Legend.Visibility = DefaultBoolean.False;
-        var seriCiro = new Series("Ciro", ViewType.Bar);
-        var ciroVeri = aktifBiletler
-            .GroupBy(b => b.Seans?.Etkinlik?.Baslik ?? "Diğer")
-            .Select(g => new { Ad = g.Key, Tutar = g.Sum(x => x.OdenenTutar) })
-            .OrderByDescending(x => x.Tutar)
-            .ToList();
+        _lblDashboardDurum.Text = etkinlikler.Count > 0
+            ? $"🟢 Canlı Sistem Senkronize  •  🎬 {filmSayisi} Güncel Türkiye Filmi  •  🎭 {tiyatroSayisi} Güncel Tiyatro Oyunu  •  📅 {seanslar.Count} Aktif Seans"
+            : "⏳ Güncel Türkiye sinema filmleri ve tiyatro repertuvarı yükleniyor...";
 
-        if (ciroVeri.Count == 0) seriCiro.Points.Add(new SeriesPoint("Henüz Satış Yok", 0));
-        else foreach (var x in ciroVeri) seriCiro.Points.Add(new SeriesPoint(x.Ad, (double)x.Tutar));
+        // 1. Sol Grafik: Satış varsa Eser Bazlı Ciro, henüz satış yoksa Güncel Vizyon/Sahne Bilet Fiyatları
+        _chartCiro.Series.Clear();
+        _chartCiro.Titles.Clear();
+        _chartCiro.Legend.Visibility = DefaultBoolean.False;
+        var seriCiro = new Series("Tutar", ViewType.Bar);
+
+        if (aktifBiletler.Count > 0)
+        {
+            var ciroVeri = aktifBiletler
+                .GroupBy(b => b.Seans?.Etkinlik?.Baslik ?? "Diğer")
+                .Select(g => new { Ad = g.Key, Tutar = g.Sum(x => x.OdenenTutar) })
+                .OrderByDescending(x => x.Tutar)
+                .Take(8)
+                .ToList();
+
+            foreach (var x in ciroVeri)
+                seriCiro.Points.Add(new SeriesPoint(KisaAd(x.Ad, 18), (double)x.Tutar));
+
+            _chartCiro.Titles.Add(new ChartTitle { Text = "Eser Bazlı Toplam Gişe Cirosu (₺)", TextColor = RenkAltinAcik, Font = new Font("Segoe UI", 9.5F, FontStyle.Bold) });
+        }
+        else
+        {
+            foreach (var e in etkinlikler.Take(8))
+                seriCiro.Points.Add(new SeriesPoint(KisaAd(e.Baslik, 18), (double)e.FiyatHesapla(BiletTipi.Tam)));
+
+            if (seriCiro.Points.Count == 0)
+                seriCiro.Points.Add(new SeriesPoint("Yükleniyor...", 0));
+
+            _chartCiro.Titles.Add(new ChartTitle { Text = "Güncel Vizyon & Sahne Tam Bilet Fiyatları (₺)", TextColor = RenkAltinAcik, Font = new Font("Segoe UI", 9.5F, FontStyle.Bold) });
+        }
 
         seriCiro.LabelsVisibility = DefaultBoolean.True;
         seriCiro.Label.TextPattern = "{V:C0}";
         if (seriCiro.View is BarSeriesView bv) bv.ColorEach = true;
         _chartCiro.Series.Add(seriCiro);
 
-        // 2. Bilet Türü Doughnut Chart
+        // 2. Sağ Grafik: Satış varsa Bilet Türü Dağılımı, yoksa Güncel Sinema vs Tiyatro Katalog Dağılımı
         _chartTip.Series.Clear();
-        var seriTip = new Series("Bilet Türü", ViewType.Doughnut);
-        var tipVeri = aktifBiletler.GroupBy(b => b.BiletTipi.ToString()).Select(g => new { Tip = g.Key, Adet = g.Count() }).ToList();
-        if (tipVeri.Count == 0) seriTip.Points.Add(new SeriesPoint("Veri Yok", 1));
-        else foreach (var x in tipVeri) seriTip.Points.Add(new SeriesPoint(x.Tip, x.Adet));
+        _chartTip.Titles.Clear();
+        var seriTip = new Series("Dağılım", ViewType.Doughnut);
+
+        if (aktifBiletler.Count > 0)
+        {
+            foreach (var g in aktifBiletler.GroupBy(b => b.BiletTipi.ToString()))
+                seriTip.Points.Add(new SeriesPoint(g.Key, g.Count()));
+
+            _chartTip.Titles.Add(new ChartTitle { Text = "Satılan Bilet Türü Dağılımı", TextColor = RenkAltinAcik, Font = new Font("Segoe UI", 9.5F, FontStyle.Bold) });
+        }
+        else
+        {
+            if (filmSayisi > 0) seriTip.Points.Add(new SeriesPoint("🎬 Sinema Filmleri", filmSayisi));
+            if (tiyatroSayisi > 0) seriTip.Points.Add(new SeriesPoint("🎭 Tiyatro Oyunları", tiyatroSayisi));
+            if (seriTip.Points.Count == 0) seriTip.Points.Add(new SeriesPoint("Yükleniyor", 1));
+
+            _chartTip.Titles.Add(new ChartTitle { Text = "Güncel Sinema & Tiyatro Oranı", TextColor = RenkAltinAcik, Font = new Font("Segoe UI", 9.5F, FontStyle.Bold) });
+        }
+
         seriTip.Label.TextPattern = "{A}: {V} ({VP:P0})";
         _chartTip.Series.Add(seriTip);
 
-        // 3. Yatay Salon Doluluk ProgressBarControl Kartları
+        // 3. Yatay Salon Doluluk ProgressBarControl Kartları (Tıklayınca doğrudan o seansın Bilet Satışı açılır!)
         _flpDoluluk.SuspendLayout();
         _flpDoluluk.Controls.Clear();
         foreach (var s in seanslar)
@@ -1073,19 +1226,42 @@ public class AnaForm : FluentDesignForm
             int dolu = s.Biletler.Count(b => !b.IptalEdildiMi);
             int kap = Math.Max(1, s.Salon.ToplamKapasite);
             int yuzde = (int)Math.Round(dolu * 100.0 / kap);
+            string ikon = s.Etkinlik is TiyatroOyunu ? "🎭" : "🎬";
 
-            var kart = new PanelControl { Width = 275, Height = 72, Margin = new Padding(4, 2, 8, 2), Padding = new Padding(10, 6, 10, 6) };
-            var lbl = new LabelControl { Text = $"{s.Etkinlik.Baslik} ({s.SeansSaati} • {dolu}/{kap})", Dock = DockStyle.Top, Height = 22, AutoSizeMode = LabelAutoSizeMode.None };
+            var kart = new PanelControl { Width = 290, Height = 74, Margin = new Padding(4, 2, 8, 2), Padding = new Padding(10, 6, 10, 6), Cursor = Cursors.Hand };
+            var lbl = new LabelControl { Text = $"{ikon} {s.Etkinlik.Baslik} ({s.SeansTarihi:dd.MM} {s.SeansSaati} • {dolu}/{kap})", Dock = DockStyle.Top, Height = 22, AutoSizeMode = LabelAutoSizeMode.None, Cursor = Cursors.Hand };
             lbl.Appearance.Font = new Font("Segoe UI Semibold", 8.5F);
-            var bar = new ProgressBarControl { Dock = DockStyle.Bottom, Height = 24, EditValue = yuzde };
+            var bar = new ProgressBarControl { Dock = DockStyle.Bottom, Height = 24, EditValue = yuzde, Cursor = Cursors.Hand };
             bar.Properties.ShowTitle = true;
             bar.Properties.PercentView = true;
+
+            void SeansaGit(object? senderObj, EventArgs ev)
+            {
+                for (int i = 0; i < _cmbSatisSeans.Properties.Items.Count; i++)
+                {
+                    if (_cmbSatisSeans.Properties.Items[i] is SeansSecimElemani el && el.Seans.Id == s.Id)
+                    {
+                        _cmbSatisSeans.SelectedIndex = i;
+                        break;
+                    }
+                }
+                _navFrame.SelectedPageIndex = 1;
+                _lblSayfaBaslik.Text = "🎟️  Gişe & İnteraktif Koltuk Sahnesi";
+            }
+
+            kart.Click += SeansaGit;
+            lbl.Click += SeansaGit;
+            bar.Click += SeansaGit;
+
             kart.Controls.Add(lbl);
             kart.Controls.Add(bar);
             _flpDoluluk.Controls.Add(kart);
         }
         _flpDoluluk.ResumeLayout();
     }
+
+    private static string KisaAd(string metin, int maxUzunluk)
+        => metin.Length <= maxUzunluk ? metin : metin[..(maxUzunluk - 1)] + "…";
 
     private async Task AktifSeansAfisiniYukleAsync()
     {
@@ -1296,11 +1472,29 @@ public class AnaForm : FluentDesignForm
         return _indirimYoneticisi.Hesapla(seans.Etkinlik.FiyatHesapla(biletTipi), seans, musteri, biletTipi);
     }
 
+    private Musteri? AktifOnizlemeMusterisiGetir()
+    {
+        if (!_tsHizliMusteri.IsOn)
+            return (_cmbSatisMusteri.SelectedItem as MusteriSecimElemani)?.Musteri;
+
+        // Hızlı modda girilen ad mevcut kayıtlı bir üyeyle eşleşiyorsa sadakat indirimi önizlemesi için onu döndür
+        string yazilanAd = _txtHizliMusteriAd.Text.Trim();
+        if (yazilanAd.Length >= 3)
+        {
+            foreach (var item in _cmbSatisMusteri.Properties.Items)
+            {
+                if (item is MusteriSecimElemani m && string.Equals(m.Musteri.AdSoyad, yazilanAd, StringComparison.OrdinalIgnoreCase))
+                    return m.Musteri;
+            }
+        }
+        return null;
+    }
+
     private void KampanyaDurumunuGuncelle()
     {
         var sonuc = AktifIndirimSonucunuHesapla(
             (_cmbSatisSeans.SelectedItem as SeansSecimElemani)?.Seans,
-            (_cmbSatisMusteri.SelectedItem as MusteriSecimElemani)?.Musteri,
+            AktifOnizlemeMusterisiGetir(),
             (BiletTipi)(_cmbBiletTipi.SelectedItem ?? BiletTipi.Tam));
 
         if (sonuc == null) { _lblKampanyaDurum.Text = string.Empty; return; }
@@ -1313,14 +1507,32 @@ public class AnaForm : FluentDesignForm
         try
         {
             if (_cmbSatisSeans.SelectedItem is not SeansSecimElemani seansEl) throw new InvalidOperationException("Lütfen bir seans seçin.");
-            if (_cmbSatisMusteri.SelectedItem is not MusteriSecimElemani musteriEl) throw new InvalidOperationException("Lütfen bir izleyici seçin.");
             if (string.IsNullOrWhiteSpace(_secilenKoltukKodu)) throw new InvalidOperationException("Lütfen sol sahneden boş bir koltuğa tıklayın.");
 
             var tip = (BiletTipi)(_cmbBiletTipi.SelectedItem ?? BiletTipi.Tam);
             var strateji = (_cmbKampanya.SelectedItem as KampanyaSecimElemani)?.Strateji;
-            var bilet = _servis.BiletSat(seansEl.Seans.Id, musteriEl.Musteri.Id, _secilenKoltukKodu, tip, strateji);
+
+            int musteriId;
+            if (_tsHizliMusteri.IsOn)
+            {
+                var hizliMusteri = _servis.HizliMusteriBulVeyaOlustur(
+                    _txtHizliMusteriAd.Text,
+                    _txtHizliMusteriTel.Text,
+                    tip == BiletTipi.Ogrenci);
+                musteriId = hizliMusteri.Id;
+            }
+            else
+            {
+                if (_cmbSatisMusteri.SelectedItem is not MusteriSecimElemani musteriEl)
+                    throw new InvalidOperationException("Lütfen listeden bir izleyici seçin.");
+                musteriId = musteriEl.Musteri.Id;
+            }
+
+            var bilet = _servis.BiletSat(seansEl.Seans.Id, musteriId, _secilenKoltukKodu, tip, strateji);
 
             _secilenKoltukKodu = string.Empty;
+            _txtHizliMusteriAd.Text = string.Empty;
+            _txtHizliMusteriTel.Text = string.Empty;
             TumVerileriYenile();
 
             var cevap = XtraMessageBox.Show(
@@ -1438,6 +1650,42 @@ public class AnaForm : FluentDesignForm
         frm.ShowDialog(this);
         if (frm.DegisiklikYapildiMi)
             TumVerileriYenile();
+    }
+
+    private async Task CanliVizyonSenkronizeEtAsync(bool sessiz)
+    {
+        try
+        {
+            if (!sessiz) Cursor = Cursors.WaitCursor;
+            var (eklenenFilm, eklenenTiyatro) = await _vizyonApi.CanliVizyonuVeritabaninaSenkronizeEtAsync(_servis, maksimumYeniFilm: 8, maksimumYeniTiyatro: 6);
+            int toplamEklenen = eklenenFilm + eklenenTiyatro;
+
+            if (toplamEklenen > 0)
+            {
+                TumVerileriYenile();
+                _lblSeciliEserBilgi.Text = $"🌐 Canlı vizyon akışından {eklenenFilm} güncel sinema filmi ve {eklenenTiyatro} güncel tiyatro oyunu otomatik olarak eklendi!";
+            }
+
+            if (!sessiz)
+            {
+                XtraMessageBox.Show(
+                    toplamEklenen > 0
+                        ? $"Canlı Türkiye vizyon ve tiyatro repertuvarından {eklenenFilm} güncel sinema filmi ve {eklenenTiyatro} sahnedeki tiyatro oyunu eklendi, seansları otomatik planlandı!"
+                        : "Güncel sinema filmleri ve tiyatro oyunları zaten sisteminizde mevcut (tüm liste güncel).",
+                    "Canlı Vizyon & Sahne Senkronizasyonu",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!sessiz)
+                XtraMessageBox.Show($"Canlı vizyon listesi çekilirken bağlantı hatası oluştu:\n{ex.Message}", "Bağlantı Hatası", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            if (!sessiz) Cursor = Cursors.Default;
+        }
     }
 
     private void BtnSalonEkle_Click(object? sender, EventArgs e)
