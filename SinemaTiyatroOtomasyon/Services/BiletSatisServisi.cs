@@ -34,6 +34,46 @@ public class BiletSatisServisi
     public void MusteriGuncelle(Musteri musteri) => _musteriRepo.Guncelle(musteri);
     public void MusteriSil(int id) => _musteriRepo.Sil(id);
 
+    /// <summary>
+    /// Gişe ekranında tek adımda hızlı satış için: Girilen izleyici veritabanında varsa mevcut kaydı döndürür
+    /// (sadakat puanının birikmesi için), yoksa yeni müşteri olarak otomatik kaydedip döndürür.
+    /// </summary>
+    public Musteri HizliMusteriBulVeyaOlustur(string adSoyad, string? telefon, bool ogrenciMi)
+    {
+        if (string.IsNullOrWhiteSpace(adSoyad) || adSoyad.Trim().Length < 3)
+            throw new ArgumentException("Lütfen izleyicinin adını ve soyadını (en az 3 karakter) girin.");
+
+        string temizAd = adSoyad.Trim();
+        string temizTel = string.IsNullOrWhiteSpace(telefon) ? "Belirtilmedi" : telefon.Trim();
+
+        using var db = new OtomasyonDbContext();
+        var mevcut = db.Musteriler
+            .AsEnumerable()
+            .FirstOrDefault(m => string.Equals(m.AdSoyad, temizAd, StringComparison.OrdinalIgnoreCase));
+
+        if (mevcut != null)
+        {
+            if (temizTel != "Belirtilmedi" && mevcut.Telefon == "Belirtilmedi")
+            {
+                mevcut.Telefon = temizTel;
+                db.SaveChanges();
+            }
+            return mevcut;
+        }
+
+        var yeniMusteri = new Musteri
+        {
+            AdSoyad = temizAd,
+            Telefon = temizTel,
+            OgrenciMi = ogrenciMi,
+            SadakatPuani = 0
+        };
+
+        db.Musteriler.Add(yeniMusteri);
+        db.SaveChanges();
+        return yeniMusteri;
+    }
+
     // --- SEANS İŞLEMLERİ ---
     public List<Seans> TumSeanslariDetayliGetir()
     {
